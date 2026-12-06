@@ -96,6 +96,29 @@ class CompositePaymentParserTest {
     }
 
     @Test
+    fun parseBdvTransferNotificationFromRealScreenshot() {
+        val title = "Transferencia BDV recibida"
+        val body = "\"Recibiste una transferencia BDV de EDUARDO RAFAEL DE MORGADO MARCANO por Bs.21.595,00 bajo el numero de operacion 059132130901\""
+
+        assertTrue(parser.canParse(title, body))
+        val payment = parser.parse(title, body)
+
+        assertNotNull(payment)
+        assertEquals(BankType.BDV, payment?.bank)
+        assertEquals(21595.0, payment?.amountBs ?: 0.0, 0.001)
+        assertEquals("21.595,00", payment?.rawAmount)
+        assertEquals("", payment?.phoneNumber)
+        assertNull(payment?.phonePrefix)
+        assertNull(payment?.phoneLastDigits)
+        assertEquals("059132130901", payment?.reference)
+        assertNotNull(payment?.date)
+        assertTrue(payment?.date?.isNotBlank() == true)
+        assertNotNull(payment?.time)
+        assertTrue(payment?.time?.isNotBlank() == true)
+        assertEquals(1731450000000L, payment?.receivedAt)
+    }
+
+    @Test
     fun parseBfcNotificationFromRealScreenshot() {
         val title = "Pago recibido"
         val body = "Ha recibido un Pago por Bs. 35,00 del Celular 0414***9152 a traves del servicio TUBFC 11/11/2026"

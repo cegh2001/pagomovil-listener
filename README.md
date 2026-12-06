@@ -69,6 +69,16 @@ Intercepting mobile banking notifications on Android requires resilience against
   * Date: Real-time system capture date (`dd-MM-yy`)
   * Time: Real-time system capture time (`HH:mm`)
 
+#### Format 3 (Bank Transfer / Transferencia BDV)
+* **Notification Title:** `Transferencia BDV recibida`
+* **Sample Text:** `"Recibiste una transferencia BDV de EDUARDO RAFAEL DE MORGADO MARCANO por Bs.21.595,00 bajo el numero de operacion 059132130901"`
+* **Extracted Fields:**
+  * Amount: `21595.00`
+  * Phone: `""` (Not included in notification; Prefix: `null`, Last Digits: `null`)
+  * Reference: `059132130901`
+  * Date: Real-time system capture date (`dd-MM-yy`)
+  * Time: Real-time system capture time (`HH:mm`)
+
 ### 2. Banco Fondo Común (BFC)
 
 #### Format 1 (Pago Móvil)

@@ -16,7 +16,9 @@ class BdvPaymentParser(
         """(?i)por\s+Bs\.?\s*([0-9\.,]+)\s+del\s+([0-9\-*+]+)\s+Ref:\s*([0-9a-zA-Z]+)\s+en\s+fecha\s+([0-9\-\/]+)(?:\s+hora:\s*([0-9:]+))?"""
     )
 
-    // Format 2 (Named sender / operation number): "Recibiste un PagomovilBDV de ZELENIS BEATRIZ AGUILAR SANCHEZ por Bs.13.797,34 bajo el numero de operacion 008111758337"
+    // Format 2 & 3 (Named sender / Transferencia BDV / operation number):
+    // - "Recibiste un PagomovilBDV de ZELENIS BEATRIZ AGUILAR SANCHEZ por Bs.13.797,34 bajo el numero de operacion 008111758337"
+    // - "Recibiste una transferencia BDV de EDUARDO RAFAEL DE MORGADO MARCANO por Bs.21.595,00 bajo el numero de operacion 059132130901"
     private val operationPattern = Pattern.compile(
         """(?i)por\s+Bs\.?\s*([0-9\.,]+)\s+bajo\s+el\s+n[uú]mero\s+de\s+operaci[oó]n\s*:?\s*([0-9a-zA-Z]+)(?:.*?en\s+fecha\s+([0-9\-\/]+)(?:\s+hora:\s*([0-9:]+))?)?"""
     )
@@ -28,10 +30,13 @@ class BdvPaymentParser(
                 lowerTitle.contains("pagomóvilbdv") ||
                 lowerTitle.contains("bdv") ||
                 lowerBody.contains("pagomovilbdv") ||
-                lowerBody.contains("pagomóvilbdv")
+                lowerBody.contains("pagomóvilbdv") ||
+                lowerBody.contains("transferencia bdv")
         val isIncoming = lowerBody.contains("recibiste") ||
                 lowerBody.contains("recibido") ||
-                lowerTitle.contains("recibido")
+                lowerBody.contains("recibida") ||
+                lowerTitle.contains("recibido") ||
+                lowerTitle.contains("recibida")
         return isBdv && isIncoming
     }
 
