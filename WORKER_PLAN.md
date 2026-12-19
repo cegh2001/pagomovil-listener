@@ -48,8 +48,7 @@ This document outlines the architecture, database schema, API contracts, and imp
   ```
 
 > **IDEMPOTENCY CONTRACT (HTTP 200 vs 409):**
-> When a duplicate notification is received, the Worker **MUST return HTTP 200 OK** with `{ "ok": true, "status": "duplicate" }`.
-> Returning `409` causes Android's `PaymentApiClient` to classify the delivery as failed (`!response.isSuccessful`), leaving it in `FAILED` status and triggering indefinite `WorkManager` retries.
+> The Android client treats both a successful 2xx response and `409 Conflict` as delivered. A duplicate may therefore return HTTP 200 with `{ "ok": true, "status": "duplicate" }` or HTTP 409.
 
 ---
 

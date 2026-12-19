@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.cegh.pagomovillistener.data.repository.PaymentRepository
+import kotlinx.coroutines.CancellationException
 
 class OutboxWorker(
     appContext: Context,
@@ -18,18 +19,12 @@ class OutboxWorker(
             if (success) {
                 Result.success()
             } else {
-                if (runAttemptCount < 10) {
-                    Result.retry()
-                } else {
-                    Result.failure()
-                }
-            }
-        } catch (e: Exception) {
-            if (runAttemptCount < 10) {
                 Result.retry()
-            } else {
-                Result.failure()
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Result.retry()
         }
     }
 }

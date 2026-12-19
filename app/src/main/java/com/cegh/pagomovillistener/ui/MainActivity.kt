@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.service.notification.NotificationListenerService
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
@@ -115,6 +116,9 @@ class MainActivity : AppCompatActivity() {
         val isGranted = isNotificationServiceEnabled()
         if (isGranted) {
             binding.cardPermissionWarning.visibility = View.GONE
+            NotificationListenerService.requestRebind(
+                ComponentName(this, PaymentNotificationListenerService::class.java)
+            )
         } else {
             binding.cardPermissionWarning.visibility = View.VISIBLE
         }

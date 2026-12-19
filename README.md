@@ -23,7 +23,10 @@ Intercepting mobile banking notifications on Android requires resilience against
       [ Room SQLite DB ] ──► Status: PENDING (Persisted immediately)
                │
                ▼
-     [ Immediate HTTP POST ]
+      [ Durable WorkManager job ]
+               │
+               ▼
+         [ HTTP POST ]
        ┌───────┴───────┐
        ▼               ▼
    (Success)       (Offline / Timeout / 5xx)
@@ -32,16 +35,18 @@ Intercepting mobile banking notifications on Android requires resilience against
                  Status: FAILED
                        │
                        ▼
-            [ WorkManager Scheduler ]
+            [ WorkManager retry ]
             (Exponential backoff + Network constraint)
 ```
 
 ### Key Engineering Features
-1. **Guaranteed Local Persistence:** No notification is ever lost if the device loses Wi-Fi/LTE. Every detected payment is saved to Room SQLite before any network request is attempted.
-2. **Resilient Background Sync (WorkManager):** If the POST request fails or the phone is offline, `WorkManager` retries automatically when connectivity is restored, respecting Android Doze mode constraints.
+1. **Durable Local Persistence:** Every detected payment is saved to Room SQLite and queued before any network request is attempted.
+2. **Resilient Background Sync (WorkManager):** If the POST request fails or the phone is offline, `WorkManager` retries automatically when connectivity is restored, respecting Android Doze mode constraints. Retries continue until the payment is delivered.
 3. **Pluggable Bank Parsers:** Built using the Open/Closed Principle (`PaymentParser` interface). Adding support for Mercantil, Banesco, Provincial, or Bancamiga only requires implementing a new parser class.
 4. **Phone Masking Normalization:** Extracts both the full string and normalized components (`phonePrefix` and `phoneLastDigits`) to support banks that mask digits (e.g. BFC `0414***9152`).
 5. **Interactive UI & Simulator:** Includes status monitoring, configuration dialog for the Webhook URL and Secret Token, and test simulation buttons to trigger synthetic notifications without spending real money.
+6. **Listener Recovery:** When Android reconnects the notification listener, the app processes currently active notifications again and the local deduplication layer prevents duplicate records.
+7. **Startup Recovery:** The app requeues pending deliveries on process start and after device boot.
 
 ---
 
@@ -114,7 +119,7 @@ Intercepting mobile banking notifications on Android requires resilience against
 
 ## 🚀 Webhook Payload (HTTP POST)
 
-When a payment is captured, the application dispatches an HTTP POST request to your configured endpoint:
+When a payment is persisted, `WorkManager` dispatches an HTTP POST request to your configured endpoint:
 
 **Headers:**
 ```http
@@ -159,6 +164,8 @@ To allow this app to operate autonomously on a dedicated Android device:
 3. **Configure Webhook:**
    * Tap the **Settings** icon in the toolbar.
    * Enter your backend URL (e.g. `https://api.tuempresa.com/webhooks/pagomovil`) and optional `X-Webhook-Secret`.
+
+> Android cannot guarantee capture of a notification after the app was force-stopped or the bank notification was removed before the listener processed it. The listener recovery and local Outbox protect against normal connectivity loss, listener rebinding, and process restarts while the app remains allowed to run.
 
 ---
 

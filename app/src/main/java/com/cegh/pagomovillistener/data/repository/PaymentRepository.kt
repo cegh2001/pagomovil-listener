@@ -10,8 +10,10 @@ import androidx.work.WorkManager
 import com.cegh.pagomovillistener.data.local.AppDatabase
 import com.cegh.pagomovillistener.data.local.PaymentDao
 import com.cegh.pagomovillistener.data.local.PaymentEntity
+import com.cegh.pagomovillistener.data.remote.PaymentApi
 import com.cegh.pagomovillistener.data.remote.PaymentApiClient
 import com.cegh.pagomovillistener.data.settings.AppPreferences
+import com.cegh.pagomovillistener.data.settings.PaymentSettings
 import com.cegh.pagomovillistener.domain.model.PaymentNotification
 import com.cegh.pagomovillistener.service.OutboxWorker
 import kotlinx.coroutines.Dispatchers
@@ -20,12 +22,22 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
-class PaymentRepository(
-    private val context: Context,
-    private val paymentDao: PaymentDao = AppDatabase.getInstance(context).paymentDao(),
-    private val apiClient: PaymentApiClient = PaymentApiClient(),
-    private val preferences: AppPreferences = AppPreferences(context)
+interface OutboxScheduler {
+    fun schedule()
+}
+
+class PaymentRepository internal constructor(
+    private val paymentDao: PaymentDao,
+    private val apiClient: PaymentApi,
+    private val preferences: PaymentSettings,
+    private val outboxScheduler: OutboxScheduler
 ) {
+    constructor(context: Context) : this(
+        paymentDao = AppDatabase.getInstance(context).paymentDao(),
+        apiClient = PaymentApiClient(),
+        preferences = AppPreferences(context),
+        outboxScheduler = WorkManagerOutboxScheduler(context)
+    )
 
     val allPaymentsFlow: Flow<List<PaymentNotification>> = paymentDao.getAllPaymentsFlow()
         .map { list -> list.map { it.toDomain() } }
@@ -34,9 +46,7 @@ class PaymentRepository(
      * Local-First Outbox Pattern with Local Deduplication:
      * 1. Check if the payment was already captured (prevents duplicates on notification re-posts).
      * 2. Save immediately to local Room DB as PENDING if new.
-     * 3. Attempt immediate HTTP POST.
-     * 4. On success (or 409 duplicate), mark as SYNCED.
-     * 5. On failure or offline, mark as FAILED and schedule WorkManager.
+     * 3. Schedule durable WorkManager delivery without holding the notification listener open.
      */
     suspend fun saveAndProcess(payment: PaymentNotification): Long = withContext(Dispatchers.IO) {
         val existing = if (!payment.reference.isNullOrBlank()) {
@@ -46,21 +56,7 @@ class PaymentRepository(
         }
 
         if (existing != null) {
-            // Already synced: avoid inserting duplicate record or spamming the server
-            if (existing.syncStatus == com.cegh.pagomovillistener.domain.model.OutboxStatus.SYNCED.name) {
-                return@withContext existing.id
-            }
-
-            // If it was failed or pending, attempt resending the existing record
-            val targetUrl = preferences.webhookUrl
-            val secret = preferences.webhookSecret
-            val result = apiClient.postPayment(targetUrl, secret, existing.toDomain())
-
-            if (result.isSuccess) {
-                paymentDao.markAsSynced(existing.id)
-            } else {
-                val errorMsg = result.exceptionOrNull()?.message ?: "Unknown network error"
-                paymentDao.markAsFailed(existing.id, errorMsg)
+            if (existing.syncStatus != com.cegh.pagomovillistener.domain.model.OutboxStatus.SYNCED.name) {
                 scheduleOutboxWorker()
             }
             return@withContext existing.id
@@ -68,20 +64,7 @@ class PaymentRepository(
 
         val entity = PaymentEntity.fromDomain(payment)
         val insertedId = paymentDao.insert(entity)
-        val savedPayment = payment.copy(id = insertedId)
-
-        val targetUrl = preferences.webhookUrl
-        val secret = preferences.webhookSecret
-
-        val result = apiClient.postPayment(targetUrl, secret, savedPayment)
-
-        if (result.isSuccess) {
-            paymentDao.markAsSynced(insertedId)
-        } else {
-            val errorMsg = result.exceptionOrNull()?.message ?: "Unknown network error"
-            paymentDao.markAsFailed(insertedId, errorMsg)
-            scheduleOutboxWorker()
-        }
+        scheduleOutboxWorker()
 
         insertedId
     }
@@ -119,6 +102,23 @@ class PaymentRepository(
      * Enqueues WorkManager with connected network constraint and exponential backoff.
      */
     fun scheduleOutboxWorker() {
+        outboxScheduler.schedule()
+    }
+
+    suspend fun deleteSyncedOlderThan(days: Int): Int = withContext(Dispatchers.IO) {
+        val threshold = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(days.toLong())
+        paymentDao.deleteSyncedOlderThan(threshold)
+    }
+
+    companion object {
+        const val WORK_OUTBOX_SYNC = "work_outbox_sync"
+    }
+}
+
+private class WorkManagerOutboxScheduler(
+    private val context: Context
+) : OutboxScheduler {
+    override fun schedule() {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
@@ -133,18 +133,9 @@ class PaymentRepository(
             .build()
 
         WorkManager.getInstance(context).enqueueUniqueWork(
-            WORK_OUTBOX_SYNC,
-            ExistingWorkPolicy.REPLACE,
+            PaymentRepository.WORK_OUTBOX_SYNC,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             syncWork
         )
-    }
-
-    suspend fun deleteSyncedOlderThan(days: Int): Int = withContext(Dispatchers.IO) {
-        val threshold = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(days.toLong())
-        paymentDao.deleteSyncedOlderThan(threshold)
-    }
-
-    companion object {
-        const val WORK_OUTBOX_SYNC = "work_outbox_sync"
     }
 }

@@ -11,6 +11,14 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+interface PaymentApi {
+    suspend fun postPayment(
+        targetUrl: String,
+        secretToken: String?,
+        payment: PaymentNotification
+    ): Result<Unit>
+}
+
 class PaymentApiClient(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -18,11 +26,11 @@ class PaymentApiClient(
         .writeTimeout(15, TimeUnit.SECONDS)
         .build(),
     private val gson: Gson = Gson()
-) {
+) : PaymentApi {
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
-    suspend fun postPayment(
+    override suspend fun postPayment(
         targetUrl: String,
         secretToken: String?,
         payment: PaymentNotification

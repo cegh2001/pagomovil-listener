@@ -3,16 +3,21 @@ package com.cegh.pagomovillistener.data.settings
 import android.content.Context
 import android.content.SharedPreferences
 
-class AppPreferences(context: Context) {
+interface PaymentSettings {
+    val webhookUrl: String
+    val webhookSecret: String
+}
+
+class AppPreferences(context: Context) : PaymentSettings {
 
     private val prefs: SharedPreferences =
         context.getSharedPreferences("pagomovil_prefs", Context.MODE_PRIVATE)
 
-    var webhookUrl: String
+    override var webhookUrl: String
         get() = prefs.getString(KEY_WEBHOOK_URL, "https://api.tuempresa.com/webhooks/pagomovil").orEmpty()
         set(value) = prefs.edit().putString(KEY_WEBHOOK_URL, value.trim()).apply()
 
-    var webhookSecret: String
+    override var webhookSecret: String
         get() = prefs.getString(KEY_WEBHOOK_SECRET, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_WEBHOOK_SECRET, value.trim()).apply()
 
